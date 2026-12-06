@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "JAR=%~dp0voice-blocks-1.0.0+1.21.4.jar"
+set "JAR=%~dp0voice-blocks-1.0.1+1.21.4.jar"
 set "MODS=%APPDATA%\.minecraft\mods"
 if not "%~1"=="" set "MODS=%~1"
 if not exist "%MODS%" mkdir "%MODS%"

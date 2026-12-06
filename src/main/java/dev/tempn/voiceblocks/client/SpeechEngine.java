@@ -18,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -143,6 +144,42 @@ public final class SpeechEngine {
 	private ByteBuffer alBuf;
 	private Map<String, Set<Identifier>> keys = Map.of();
 	private Map<String, String> plurals = Map.of();
+	private volatile Set<String> stemPieces = Set.of();
+	private volatile boolean stemming;
+	private static final String[] PL_ENDINGS = {"owych", "owego", "owej", "owym", "ami", "ach", "owi", "ego", "emu", "ych", "ymi", "ich", "imi", "iej", "iem", "owy", "owa", "owe", "ia", "iu", "ii", "io", "ie", "ią", "ię", "om", "ów", "ej", "em", "ym", "im", "ą", "ę", "a", "e", "i", "o", "u", "y"};
+	private static final String[] PL_FORMS = {"", "a", "e", "i", "o", "u", "y", "ą", "ę", "ie", "ia", "iu", "ię", "ią", "em", "om", "ów", "ami", "ach", "owi", "owy", "owa", "owe", "ej", "ego", "ym"};
+
+	static String stemPl(String word) {
+		String w = word;
+		if (w.isEmpty()) return w;
+		char last = w.charAt(w.length() - 1);
+		if (last == 'ń') w = w.substring(0, w.length() - 1) + "ni";
+		else if (last == 'ć') w = w.substring(0, w.length() - 1) + "ci";
+		else if (last == 'ś') w = w.substring(0, w.length() - 1) + "si";
+		else if (last == 'ź') w = w.substring(0, w.length() - 1) + "zi";
+		for (String e : PL_ENDINGS) {
+			if (w.endsWith(e) && w.length() - e.length() >= 3) {
+				w = w.substring(0, w.length() - e.length());
+				break;
+			}
+		}
+		if (w.endsWith("ek") && w.length() > 4) w = w.substring(0, w.length() - 2) + "k";
+		return w;
+	}
+
+	private static List<String> formsPl(String word) {
+		String st = stemPl(word);
+		List<String> bases = new ArrayList<>(List.of(st));
+		if (st.endsWith("k") && st.length() > 3) bases.add(st.substring(0, st.length() - 1) + "ek");
+		if (st.endsWith("n")) bases.add(st.substring(0, st.length() - 1) + "ń");
+		if (st.endsWith("c")) bases.add(st.substring(0, st.length() - 1) + "ć");
+		if (st.endsWith("s")) bases.add(st.substring(0, st.length() - 1) + "ś");
+		List<String> out = new ArrayList<>();
+		for (String b : bases) {
+			for (String e : PL_FORMS) out.add(b + e);
+		}
+		return out;
+	}
 
 	public SpeechEngine() {
 		Properties p = new Properties();
@@ -219,7 +256,10 @@ public final class SpeechEngine {
 
 	public List<Identifier> findBlocks(String text) {
 		String[] words = text.replace("[unk]", " ").trim().split(" +");
-		for (int w = 0; w < words.length; w++) words[w] = plurals.getOrDefault(words[w], words[w]);
+		for (int w = 0; w < words.length; w++) {
+			words[w] = plurals.getOrDefault(words[w], words[w]);
+			if (stemming && !stemPieces.contains(words[w])) words[w] = stemPl(words[w]);
+		}
 		Set<Identifier> found = new LinkedHashSet<>();
 		int i = 0;
 		while (i < words.length) {
@@ -472,6 +512,7 @@ public final class SpeechEngine {
 		Map<String, Set<Identifier>> k = new HashMap<>();
 		Set<String> fullNames = new LinkedHashSet<>();
 		Set<String> singleWords = new LinkedHashSet<>();
+		Set<String> pieces = new HashSet<>();
 		List<String> skipped = new ArrayList<>();
 		for (Identifier id : Registries.BLOCK.getIds()) {
 			if (Registries.BLOCK.get(id).getDefaultState().isAir()) continue;
@@ -482,10 +523,19 @@ public final class SpeechEngine {
 			}
 			for (List<String> units : variants) {
 				fullNames.add(String.join(" ", units));
+				List<String> ku = new ArrayList<>();
+				for (String u : units) {
+					if (u.contains(" ")) {
+						pieces.addAll(Arrays.asList(u.split(" ")));
+						ku.add(u);
+					} else {
+						ku.add(polish ? stemPl(u) : u);
+					}
+				}
 				for (int a = 0; a < units.size(); a++) {
 					for (int b = a + 1; b <= units.size(); b++) {
 						if (b - a == 1 && notAlone.contains(units.get(a))) continue;
-						k.computeIfAbsent(String.join(" ", units.subList(a, b)), x -> new LinkedHashSet<>()).add(id);
+						k.computeIfAbsent(String.join(" ", ku.subList(a, b)), x -> new LinkedHashSet<>()).add(id);
 					}
 					if (!units.get(a).contains(" ")) singleWords.add(units.get(a));
 				}
@@ -513,6 +563,21 @@ public final class SpeechEngine {
 				fillers++;
 			}
 		}
+		int forms = 0;
+		if (polish) {
+			Set<String> inGrammar = new HashSet<>(singleWords);
+			for (String w : singleWords) {
+				for (String f : formsPl(w)) {
+					if (inGrammar.add(f) && known(f)) {
+						g.add(f);
+						forms++;
+					}
+				}
+			}
+		}
+		stemPieces = pieces;
+		stemming = polish;
+		VoiceBlocks.LOG.info("Voice Blocks added {} word forms", forms);
 		g.add("[unk]");
 		grammar = g.toString();
 		if (recognizer != null) recognizer.close();
