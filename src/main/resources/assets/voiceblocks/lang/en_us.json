@@ -1,0 +1,7 @@
+{
+	"category.voiceblocks": "Voice Blocks",
+	"key.voiceblocks.toggle": "Toggle Voice Listening",
+	"key.voiceblocks.menu": "Microphone Menu",
+	"key.voiceblocks.talk": "Push to Talk (hold)",
+	"gamerule.voiceBlocks": "Voice Blocks: players can vanish blocks by voice"
+}
