@@ -40,7 +40,7 @@ public class MicScreen extends Screen {
 			engine.setPushToTalk(!engine.pushToTalk);
 			clearAndInit();
 		}).dimensions(width / 2 - 154, height - 52, 204, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal((engine.getLanguage() == SpeechEngine.Language.POLISH ? "Język: " : "Language: ") + engine.getLanguage().label).formatted(Formatting.GOLD), b -> {
+		addDrawableChild(ButtonWidget.builder(Text.literal(engine.getLanguage().prefix + engine.getLanguage().label).formatted(Formatting.GOLD), b -> {
 			engine.setLanguage(engine.getLanguage().next());
 			clearAndInit();
 		}).dimensions(width / 2 + 54, height - 52, 100, 20).build());

@@ -45,7 +45,11 @@ public class VoiceBlocksClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(VoiceBlocksClient::tick);
 		HudRenderCallback.EVENT.register((ctx, tickCounter) -> render(ctx));
 		ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
-			engine.polishNames = loadNames(client, "pl_pl");
+			Map<String, Map<Identifier, String>> all = new java.util.HashMap<>();
+			for (SpeechEngine.Language l : SpeechEngine.Language.values()) {
+				if (l.langFile != null) all.put(l.code, loadNames(client, l.langFile));
+			}
+			engine.names = all;
 			engine.start();
 		});
 	}

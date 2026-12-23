@@ -4,7 +4,7 @@ Say a block's name ("stone", "grass block", "oak log", "water", "deepslate"...)
 and every block of that type in the chunk you're standing in vanishes.
 
 INSTALL
-  1. Put voice-blocks-1.0.1+1.21.4.jar and Fabric API (1.21.4) in your mods folder.
+  1. Put voice-blocks-1.0.2+1.21.4.jar and Fabric API (1.21.4) in your mods folder.
      install.bat copies it to the normal .minecraft\mods folder for you.
   2. Multiplayer: the server needs the jar + Fabric API too. Every player who
      wants to talk needs it on their client. Players without it can still join
@@ -21,8 +21,9 @@ IN GAME
   M                 menu: pick your mic, switch Automatic / Push to talk,
                     live volume bar
   V (hold)          push to talk (only in Push to talk mode)
-  Language button   in the M menu: English or Polski (Polish downloads a
-                    ~50 MB speech model the first time)
+  Language button   in the M menu: English, Polski or Русский (each
+                    language downloads a ~45-50 MB speech model the
+                    first time)
   Top-left HUD      shows whether it's listening and what it heard
   /gamerule voiceBlocks false   server admins can turn it off for everyone
 

@@ -49,17 +49,22 @@ public final class SpeechEngine {
 	public enum State { DOWNLOADING, LOADING, READY, ERROR }
 
 	public enum Language {
-		ENGLISH("en", "English", "vosk-model-small-en-us-0.15", 41205931L),
-		POLISH("pl", "Polski", "vosk-model-small-pl-0.22", 52979372L);
+		ENGLISH("en", "English", "Language: ", null, "vosk-model-small-en-us-0.15", 41205931L),
+		POLISH("pl", "Polski", "Język: ", "pl_pl", "vosk-model-small-pl-0.22", 52979372L),
+		RUSSIAN("ru", "Русский", "Язык: ", "ru_ru", "vosk-model-small-ru-0.22", 46236750L);
 
 		public final String code;
 		public final String label;
+		public final String prefix;
+		public final String langFile;
 		final String model;
 		final long size;
 
-		Language(String code, String label, String model, long size) {
+		Language(String code, String label, String prefix, String langFile, String model, long size) {
 			this.code = code;
 			this.label = label;
+			this.prefix = prefix;
+			this.langFile = langFile;
 			this.model = model;
 			this.size = size;
 		}
@@ -109,6 +114,8 @@ public final class SpeechEngine {
 	public static final int MAX_IDS = 600;
 	private static final Set<String> NOT_ALONE = Set.of("block", "of", "o", "on", "the", "a", "and", "with");
 	private static final Set<String> NOT_ALONE_PL = Set.of("blok", "bloku", "bloki", "z", "ze", "w", "we", "na", "i", "do", "o", "od", "po", "pod", "a");
+	private static final Set<String> NOT_ALONE_RU = Set.of("блок", "блока", "блоки", "из", "с", "со", "в", "во", "на", "и", "к", "о", "об", "от", "по", "под", "а", "для");
+	private static final String FILLER_RU = "а ах ага ну вот это этот эта эти тот та те там тут здесь где как что чтобы я ты мы вы он она они мне меня мой моя мои твой у в во на с со к по за из от до для и или но да нет не ни же ли бы был была было были будет есть всё все весь вся очень просто только тоже уже ещё еще потом теперь сейчас давай дай убери удали уничтожь сломай убрать удалить хочу хочешь можно надо нужно пожалуйста слушай смотри смотрите короче блин типа ладно окей ок привет пока спасибо эй эээ ммм вау круто класс нашёл нашел нашла копать копаю много мало какой какая какие такой такая такие тоже чувак бро братан быстро сюда туда снова опять вообще кстати значит";
 	private static final String FILLER_PL = "a ale albo bo by być co czy do dla gdzie i ich ja jak jest już mi mnie może na nie no o od oraz po pod proszę przez się ta tak te ten to tu tutaj ty w we wszystko wszystkie z za że żeby usuń zniszcz weź daj chcę chce kurde dobra okej ok hej cześć eee yyy bla tam teraz jeszcze bardzo mój moje tego tej tym sobie mam masz ma był była było będzie coś nic tylko też więc potem gdy kiedy wow super fajnie patrz zobacz wiesz chodź idź stary ziom ziomek znalazłem znalazłam mamy tych tę tą jakiś jakieś jaki jaka cały całe całą wszędzie tamten dawaj szybko zabierz wywal wyrzuć kopać kopię zniknij niech halo dzięki dziękuję";
 	private static final String FILLER = "a about after again all also always am an and any anything are around as ask at away back bad be because been before being better big blah both but by can can't come could day delete destroy did do does doing don't done down each eat even ever every everything find first for from get gets getting give go goes going gone good got gotta had has have he hello help her here hey hi him his how i i'm if in into is it it's its just keep kill kind know last let let's like look lot make man many may maybe me mean mine more most much must my need never new next nice no not now of off oh ok okay on one only or other our out over please pretty put really remove right said say see she should so some something stop take than thank thanks that that's the their them then there these they thing things think this those to too two uh um up us vanish very want wanna was way we well were what when where which while who why will with without would wow yeah yes yet you your gonna rid literally actually basically found finding lots bunch dig digging mining mined break breaking under near front behind below above there's here's i've you've we've saw seen looking guys guy bro dude cool awesome wait hold";
 
@@ -134,7 +141,7 @@ public final class SpeechEngine {
 	private VoskRecognizer recognizer;
 	private volatile Language language = Language.ENGLISH;
 	private volatile boolean languageChanged;
-	public volatile Map<Identifier, String> polishNames = Map.of();
+	public volatile Map<String, Map<Identifier, String>> names = Map.of();
 	private TargetDataLine line;
 	private int channels = 1;
 	private float recognizerRate;
@@ -145,7 +152,7 @@ public final class SpeechEngine {
 	private Map<String, Set<Identifier>> keys = Map.of();
 	private Map<String, String> plurals = Map.of();
 	private volatile Set<String> stemPieces = Set.of();
-	private volatile boolean stemming;
+	private volatile Language stemming;
 	private static final String[] PL_ENDINGS = {"owych", "owego", "owej", "owym", "ami", "ach", "owi", "ego", "emu", "ych", "ymi", "ich", "imi", "iej", "iem", "owy", "owa", "owe", "ia", "iu", "ii", "io", "ie", "ią", "ię", "om", "ów", "ej", "em", "ym", "im", "ą", "ę", "a", "e", "i", "o", "u", "y"};
 	private static final String[] PL_FORMS = {"", "a", "e", "i", "o", "u", "y", "ą", "ę", "ie", "ia", "iu", "ię", "ią", "em", "om", "ów", "ami", "ach", "owi", "owy", "owa", "owe", "ej", "ego", "ym"};
 
@@ -165,6 +172,60 @@ public final class SpeechEngine {
 		}
 		if (w.endsWith("ek") && w.length() > 4) w = w.substring(0, w.length() - 2) + "k";
 		return w;
+	}
+
+	private static final String[] RU_ENDINGS = {"иями", "ями", "ами", "ыми", "ими", "ого", "его", "ому", "ему", "ешь", "ах", "ях", "ой", "ей", "ий", "ый", "ая", "яя", "ое", "ее", "ые", "ие", "ую", "юю", "ом", "ем", "ам", "ям", "ов", "ев", "ых", "их", "ым", "им", "ия", "ию", "ии", "ье", "ья", "ью", "ьи", "ь", "а", "я", "о", "е", "ы", "и", "у", "ю", "й"};
+	private static final String[] RU_FORMS = {"", "а", "я", "о", "е", "ы", "и", "у", "ю", "ь", "ой", "ей", "ом", "ем", "ам", "ям", "ами", "ями", "ах", "ях", "ов", "ев", "ый", "ий", "ая", "яя", "ое", "ее", "ые", "ие", "ую", "юю", "ого", "его", "ому", "ему", "ых", "их", "ым", "им", "ыми", "ими"};
+
+	private static final Map<String, List<String>> EXTRA_RU = Map.of(
+		"grass_block", List.of("трава", "травяной блок", "блок травы"),
+		"netherrack", List.of("адский камень"),
+		"cobblestone", List.of("кобблстоун")
+	);
+	private static final Set<String> RU_ADJ = Set.of("ыми", "ими", "ого", "его", "ому", "ему", "ой", "ей", "ий", "ый", "ая", "яя", "ое", "ее", "ые", "ие", "ую", "юю", "ых", "их", "ым", "им");
+
+	private static String stemRuBase(String word) {
+		String w = word.replace('ё', 'е');
+		for (String e : RU_ENDINGS) {
+			if (w.endsWith(e) && w.length() - e.length() >= 3) return w.substring(0, w.length() - e.length());
+		}
+		return w;
+	}
+
+	static String stemRu(String word) {
+		String full = word.replace('ё', 'е');
+		String w = stemRuBase(full);
+		boolean adj = full.length() > w.length() && RU_ADJ.contains(full.substring(w.length()));
+		if (adj) {
+			for (String s : new String[]{"нн", "ск", "ов", "ев", "н"}) {
+				if (w.endsWith(s) && w.length() - s.length() >= 3) {
+					w = w.substring(0, w.length() - s.length());
+					break;
+				}
+			}
+			if (w.endsWith("ь") && w.length() > 3) w = w.substring(0, w.length() - 1);
+		}
+		if (w.length() > 4 && (w.endsWith("ок") || w.endsWith("ек") || w.endsWith("ен"))) w = w.substring(0, w.length() - 2) + w.charAt(w.length() - 1);
+		return w;
+	}
+
+	private static List<String> formsRu(String word) {
+		String st = stemRu(word);
+		List<String> bases = new ArrayList<>(List.of(st, stemRuBase(word)));
+		if (st.length() > 3 && (st.endsWith("к") || st.endsWith("н"))) {
+			String head = st.substring(0, st.length() - 1), tail = st.substring(st.length() - 1);
+			bases.add(head + "о" + tail);
+			bases.add(head + "е" + tail);
+		}
+		List<String> out = new ArrayList<>();
+		for (String b : bases) {
+			for (String e : RU_FORMS) out.add(b + e);
+		}
+		return out;
+	}
+
+	static String stem(Language lang, String word) {
+		return lang == Language.POLISH ? stemPl(word) : lang == Language.RUSSIAN ? stemRu(word) : word;
 	}
 
 	private static List<String> formsPl(String word) {
@@ -258,7 +319,8 @@ public final class SpeechEngine {
 		String[] words = text.replace("[unk]", " ").trim().split(" +");
 		for (int w = 0; w < words.length; w++) {
 			words[w] = plurals.getOrDefault(words[w], words[w]);
-			if (stemming && !stemPieces.contains(words[w])) words[w] = stemPl(words[w]);
+			Language st = stemming;
+			if (st != null && !stemPieces.contains(words[w])) words[w] = stem(st, words[w]);
 		}
 		Set<Identifier> found = new LinkedHashSet<>();
 		int i = 0;
@@ -507,8 +569,9 @@ public final class SpeechEngine {
 	}
 
 	private void buildRecognizer(Language lang) throws IOException {
-		boolean polish = lang == Language.POLISH;
-		Set<String> notAlone = polish ? NOT_ALONE_PL : NOT_ALONE;
+		boolean nativeNames = lang.langFile != null;
+		Map<Identifier, String> langNames = names.getOrDefault(lang.code, Map.of());
+		Set<String> notAlone = lang == Language.POLISH ? NOT_ALONE_PL : lang == Language.RUSSIAN ? NOT_ALONE_RU : NOT_ALONE;
 		Map<String, Set<Identifier>> k = new HashMap<>();
 		Set<String> fullNames = new LinkedHashSet<>();
 		Set<String> singleWords = new LinkedHashSet<>();
@@ -516,7 +579,12 @@ public final class SpeechEngine {
 		List<String> skipped = new ArrayList<>();
 		for (Identifier id : Registries.BLOCK.getIds()) {
 			if (Registries.BLOCK.get(id).getDefaultState().isAir()) continue;
-			List<List<String>> variants = polish ? speakablePolish(polishNames.get(id)) : speakable(id.getPath());
+			List<List<String>> variants = nativeNames ? new ArrayList<>(speakableNative(langNames.get(id))) : speakable(id.getPath());
+			if (lang == Language.RUSSIAN) {
+				List<String> extra = new ArrayList<>(EXTRA_RU.getOrDefault(id.getPath(), List.of()));
+				if (id.getPath().endsWith("_leaves")) extra.add("листва");
+				for (String e : extra) variants.addAll(speakableNative(e));
+			}
 			if (variants.isEmpty()) {
 				skipped.add(id.getPath());
 				continue;
@@ -525,11 +593,15 @@ public final class SpeechEngine {
 				fullNames.add(String.join(" ", units));
 				List<String> ku = new ArrayList<>();
 				for (String u : units) {
-					if (u.contains(" ")) {
+					if (u.contains(" ") && lang == Language.RUSSIAN) {
+						List<String> st = new ArrayList<>();
+						for (String piece : u.split(" ")) st.add(stem(lang, piece));
+						ku.add(String.join(" ", st));
+					} else if (u.contains(" ")) {
 						pieces.addAll(Arrays.asList(u.split(" ")));
 						ku.add(u);
 					} else {
-						ku.add(polish ? stemPl(u) : u);
+						ku.add(stem(lang, u));
 					}
 				}
 				for (int a = 0; a < units.size(); a++) {
@@ -542,7 +614,7 @@ public final class SpeechEngine {
 			}
 		}
 		Map<String, String> pl = new HashMap<>();
-		for (String w : polish ? Set.<String>of() : singleWords) {
+		for (String w : nativeNames ? Set.<String>of() : singleWords) {
 			List<String> forms = new ArrayList<>(List.of(w + "s", w + "es"));
 			if (w.endsWith("y")) forms.add(w.substring(0, w.length() - 1) + "ies");
 			if (w.endsWith("f")) forms.add(w.substring(0, w.length() - 1) + "ves");
@@ -557,17 +629,17 @@ public final class SpeechEngine {
 		for (String w : singleWords) g.add(w);
 		for (String w : pl.keySet()) g.add(w);
 		int fillers = 0;
-		for (String w : (polish ? FILLER_PL : FILLER).split(" ")) {
+		for (String w : (lang == Language.POLISH ? FILLER_PL : lang == Language.RUSSIAN ? FILLER_RU : FILLER).split(" ")) {
 			if (!w.isEmpty() && !singleWords.contains(w) && !pl.containsKey(w) && known(w)) {
 				g.add(w);
 				fillers++;
 			}
 		}
 		int forms = 0;
-		if (polish) {
+		if (nativeNames) {
 			Set<String> inGrammar = new HashSet<>(singleWords);
 			for (String w : singleWords) {
-				for (String f : formsPl(w)) {
+				for (String f : lang == Language.POLISH ? formsPl(w) : formsRu(w)) {
 					if (inGrammar.add(f) && known(f)) {
 						g.add(f);
 						forms++;
@@ -575,8 +647,8 @@ public final class SpeechEngine {
 				}
 			}
 		}
-		stemPieces = pieces;
-		stemming = polish;
+		stemPieces = lang == Language.RUSSIAN ? Set.of() : pieces;
+		stemming = nativeNames ? lang : null;
 		VoiceBlocks.LOG.info("Voice Blocks added {} word forms", forms);
 		g.add("[unk]");
 		grammar = g.toString();
@@ -617,11 +689,12 @@ public final class SpeechEngine {
 		return results;
 	}
 
-	private List<List<String>> speakablePolish(String name) {
+	private List<List<String>> speakableNative(String name) {
 		if (name == null) return List.of();
 		List<String> units = new ArrayList<>();
 		for (String word : name.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim().split(" ")) {
 			if (word.isEmpty()) continue;
+			if (!known(word) && word.indexOf('ё') >= 0 && known(word.replace('ё', 'е'))) word = word.replace('ё', 'е');
 			String unit = known(word) ? word : segment(word);
 			if (unit != null) units.add(unit);
 		}
@@ -638,7 +711,7 @@ public final class SpeechEngine {
 			for (int st = Math.max(0, e - 15); st < e; st++) {
 				if (best[st] == Integer.MAX_VALUE || best[st] + 1 >= best[e]) continue;
 				String piece = word.substring(st, e);
-				if (piece.length() < 2 && "aiouwz".indexOf(piece.charAt(0)) < 0) continue;
+				if (piece.length() < 2 && "aiouwzавикосяу".indexOf(piece.charAt(0)) < 0) continue;
 				if (!known(piece)) continue;
 				best[e] = best[st] + 1;
 				from[e] = st;
